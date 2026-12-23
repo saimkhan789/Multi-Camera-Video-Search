@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Python environment and caches
+.venv/
+__pycache__/
+*.py[cod]
+
+# Video files
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+*.m4v
+*.wmv
+*.flv

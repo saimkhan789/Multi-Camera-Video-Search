@@ -1,0 +1,23 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #0f1115; color: #e6e8ec; font-family: system-ui, sans-serif; }
+.app { max-width: 1600px; margin: 0 auto; padding: 16px; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+h1 { font-size: 20px; margin: 0 0 12px; }
+.status { font-size: 14px; color: #9aa4b2; }
+.status.ok { color: #5fd38d; }
+.bad { color: #ff7b7b; }
+.search { display: flex; gap: 8px; margin-bottom: 16px; }
+.search input { flex: 1; padding: 10px 12px; font-size: 15px; background: #1a1d24; color: inherit; border: 1px solid #2c313c; border-radius: 6px; }
+.search button { padding: 10px 20px; font-size: 15px; background: #3b82f6; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+.search button:disabled { opacity: 0.6; cursor: default; }
+.empty { color: #9aa4b2; padding: 12px 0; }
+.results { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #2c313c; }
+.result { margin: 0; background: #1a1d24; border-radius: 6px; overflow: hidden; }
+.frame { position: relative; line-height: 0; }
+.frame img { width: 100%; }
+.box { position: absolute; border: 2px solid #ff3b3b; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
+figcaption { padding: 8px 10px; font-size: 13px; }
+.grid { display: grid; gap: 8px; }
+.tile { position: relative; background: #000; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; }
+.tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.label { position: absolute; left: 8px; top: 8px; padding: 2px 8px; font-size: 12px; background: rgba(0, 0, 0, 0.65); border-radius: 4px; }
