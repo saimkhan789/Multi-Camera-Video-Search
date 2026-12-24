@@ -1,11 +1,14 @@
 # Multi-Camera Video Search
 
-A local surveillance simulation that turns pre-recorded videos into a multi-camera monitoring dashboard and makes the people in those videos searchable with natural language.
+**A Parallel and Distributed Computing (PDC) course project focused on concurrent multi-camera processing, synchronized shared resources, and responsive search.**
+
+The project uses a surveillance workload to demonstrate PDC concepts: each pre-recorded video is an independent camera task, multiple tasks are indexed concurrently, and users can search shared data while background processing continues. Person detection and appearance embeddings provide a realistic compute-intensive workload for studying parallelism, synchronization, throughput, and scalability.
 
 An operator can watch all camera feeds, type a description such as **“person wearing a red shirt and black pants”**, and review matching frames without manually scrubbing through every video.
 
-## What the project does
+## Application overview
 
+- Decomposes multi-video indexing into independent, concurrent camera tasks.
 - Displays every video in `footage/` as a named, looping camera feed.
 - Samples each video at one frame per second and processes cameras concurrently.
 - Detects people with YOLO11n and saves their bounding boxes.
@@ -45,9 +48,72 @@ The FastAPI backend serves camera feeds, indexing status, saved frames, and sear
 | FAISS | Fast similarity search over person embeddings |
 | SQLite | Detection metadata and indexing checkpoints |
 
-## Scaling for security-room operations
+## Parallel and Distributed Computing design
 
-The current single-machine design demonstrates the main investigation workflow. A larger deployment can evolve into a centralized platform for live monitoring, incident investigation, and evidence review.
+### Why this workload benefits from parallelism
+
+Videos from different cameras can be decoded and analyzed independently. A sequential system finishes one complete video before starting the next, while this project assigns all cameras to concurrent workers. The goal is to reduce total indexing time and keep the dashboard responsive during compute-intensive processing.
+
+The implementation uses shared-memory multithreading on one machine. Camera work can overlap during video decoding, image processing, disk access, model inference, and index updates, subject to the synchronization points below.
+
+### Camera-level task parallelism
+
+At startup, the backend creates one daemon indexing thread per camera and one boot thread for model loading. With **N cameras**, the application explicitly creates **N camera workers + 1 boot thread**. FastAPI request handling and native libraries may create additional threads.
+
+```text
+Boot thread ── loads shared detection and embedding models
+
+Camera 01 worker ── decode → detect → embed → colours → store ─┐
+Camera 02 worker ── decode → detect → embed → colours → store ─┼─ shared FAISS + SQLite
+Camera N worker  ── decode → detect → embed → colours → store ─┘
+
+FastAPI requests ── camera feeds, progress, and search ─────────┘
+```
+
+Each worker advances through its own video and maintains its own timestamp, sampled-frame count, detection count, completion state, and error state. A failure in one camera worker is recorded without stopping the other camera tasks.
+
+### Concurrent indexing and search
+
+Indexing runs in the background instead of blocking API requests. While camera workers add new vectors and metadata, the frontend can request feeds and status updates, and a user can search the portion of the index that is already available. This demonstrates task parallelism between computational workers and request-serving work.
+
+### Synchronization and shared-state consistency
+
+Camera workers share models and storage, so the backend uses locks to prevent unsafe concurrent access and inconsistent checkpoints.
+
+| Shared resource | Protection | Purpose |
+| --- | --- | --- |
+| YOLO11n model | Detection model lock in `backend/detection.py` | Allows one detection inference at a time |
+| FashionSigLIP model | Embedding lock in `backend/embedding.py` | Serializes image and text embedding calls |
+| SQLite connection | Database lock in `backend/database.py` | Protects metadata reads, writes, and progress updates |
+| FAISS index | Index lock in `backend/search_engine.py` | Protects vector addition, saving, and search |
+| Combined storage and progress state | `_store_lock` in `backend/video_manager.py` | Keeps result storage, progress advancement, and checkpoints mutually consistent |
+
+Approximately every 15 seconds, a checkpoint saves the FAISS index and each camera's last processed timestamp. Startup can then resume after the saved position and remove metadata whose vectors are absent from the saved index.
+
+### Batching, vectorization, and hardware acceleration
+
+- Person crops from the same sampled frame are combined into one embedding batch, reducing model-call overhead.
+- NumPy and OpenCV perform colour analysis and array operations through optimized native routines.
+- FAISS evaluates vector similarity through optimized index operations instead of Python-level pairwise loops.
+- PyTorch selects CUDA automatically when a supported GPU is available, allowing GPU acceleration of detection and embedding workloads.
+- Video I/O and native OpenCV, PyTorch, NumPy, and FAISS operations can overlap with other threads. Useful concurrency is therefore available despite Python's Global Interpreter Lock.
+
+### Performance limits and Amdahl's law
+
+Adding a thread for every camera does not guarantee linear speedup. Detection and embedding calls are serialized by model locks, and every worker shares the same CPU or GPU, memory bandwidth, disk, database, and FAISS index. These serial and contended portions limit the benefit predicted by Amdahl's law.
+
+For a PDC performance evaluation:
+
+1. Measure a sequential baseline and the concurrent implementation using identical videos and settings.
+2. Repeat the experiment with different camera counts while keeping the hardware constant.
+3. Record total wall-clock time, processed frames per second, detections per second, search latency, CPU/GPU utilization, and disk activity.
+4. Repeat runs and report averages to reduce the effect of caching and background load.
+5. Calculate **speedup = sequential time / concurrent time** and **parallel efficiency = speedup / number of workers**.
+6. Analyze how model-lock contention and shared storage limit scalability as camera count increases.
+
+## Distributed scaling for security-room operations
+
+The current single-machine design demonstrates shared-memory task parallelism and the main investigation workflow. A larger deployment can evolve into a distributed platform for live monitoring, incident investigation, and evidence review.
 
 ### Target production architecture
 
@@ -71,7 +137,7 @@ Security-room dashboard, case review, and evidence export
 
 Replace file-based camera discovery with RTSP/ONVIF stream ingestion using a video gateway such as FFmpeg or GStreamer. Add a camera registry for locations, zones, stream addresses, and health state. Use UTC timestamps, synchronized camera clocks, automatic reconnection, and configurable recording retention so operators can move between live view and playback.
 
-### 2. Distribute video and AI processing
+### 2. Distribute video processing and inference
 
 Move camera jobs into a queue and use bounded worker pools instead of allowing an unlimited number of processing threads. Separate video decoding, person detection, and embedding generation into independently scalable services. GPU inference workers can process camera partitions in parallel, while queue limits and backpressure protect the system during busy periods or reconnect storms.
 
