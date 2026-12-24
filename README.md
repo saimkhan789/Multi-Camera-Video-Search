@@ -257,3 +257,4 @@ storage/frames/      Saved evidence frames
 storage/faiss.index  Person appearance vectors
 storage/metadata.db  Detection metadata and indexing progress
 ```
+
